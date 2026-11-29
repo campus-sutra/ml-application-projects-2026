@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Single evaluation on the held-out test set of S1 ($n=9,580$). The row marked (selected) is the model chosen by mean cross-validation F1; the test set is used once, after selection. The 95\% bootstrap interval for the F1 of Linear SVM is $[0.926, 0.939]$ (2{,}000 resamples).}
+\label{tab:test}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Model & Acc. & Prec. & Rec. & F1 (fake) & ROC-AUC \\
+\midrule
+Majority baseline & 67.30 & 0.00 & 0.00 & 0.000 & 0.500 \\
+Naive Bayes & 94.42 & 94.27 & 88.29 & 0.912 & 0.974 \\
+Logistic regression & 95.82 & 96.72 & 90.30 & 0.934 & 0.980 \\
+Linear SVM (selected) & 95.75 & 96.87 & 89.91 & 0.933 & 0.979 \\
+k-NN & 90.84 & 95.12 & 75.87 & 0.844 & 0.942 \\
+\bottomrule
+\end{tabular}
+\end{table}

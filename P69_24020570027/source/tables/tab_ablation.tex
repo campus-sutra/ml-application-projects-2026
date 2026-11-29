@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{Shortcut-token ablation (S1 protocol, 5-fold CV F1). \emph{Minimal} removes the fact-checking vocabulary named in the review; \emph{broad} additionally removes media boilerplate (video, photo, viral, shared, old). Changes are relative to the no-removal column.}
+\label{tab:ablation}
+\small
+\begin{tabular}{lccc}
+\toprule
+Model & No removal & Minimal & Broad \\
+\midrule
+Naive Bayes & 0.909 & 0.841 (-0.068) & 0.789 (-0.120) \\
+Logistic regression & 0.927 & 0.863 (-0.064) & 0.821 (-0.106) \\
+Linear SVM & 0.928 & 0.862 (-0.065) & 0.820 (-0.108) \\
+\bottomrule
+\end{tabular}
+\end{table}

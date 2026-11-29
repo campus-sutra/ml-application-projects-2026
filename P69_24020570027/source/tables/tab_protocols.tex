@@ -1,0 +1,15 @@
+\begin{table}[t]
+\centering
+\caption{F1 for the fake class under three protocols (cross-validation mean; S0 and S1 additionally have a single held-out test set, Table~\ref{tab:test}). S2 holds out whole sources, so no test source appears in training. Maj.\ is the majority baseline; $k$-NN is omitted from S2 because of its prediction cost.}
+\label{tab:protocols}
+\footnotesize
+\begin{tabular}{lrrccccc}
+\toprule
+Protocol & Train & Test & Maj. & NB & LR & SVM & kNN \\
+\midrule
+S0 raw, random & 45,371 & 11,343 & 0.000 & 0.900 & 0.908 & 0.917 & 0.826 \\
+S1 dedup, random & 38,316 & 9,580 & 0.000 & 0.909 & 0.927 & 0.928 & 0.819 \\
+S2 source-disjoint & 47,896 & 5-fold & 0.000 & 0.842 & 0.888 & 0.893 & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

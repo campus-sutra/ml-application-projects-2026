@@ -1,0 +1,10 @@
+problem_number: P69
+university_roll_no: "24020570027"
+name: "Hrishit Dey"
+paper_title: "Detecting fake news in Indian online media: a leakage-aware comparison of classical text classifiers"
+article_type: "Comparative Study"
+code_repository: "https://github.com/hrishitdeycs/ML_Project_Detecting_fake_news_in_Indian_online_media_with_Naive_Bayes"
+dataset_source: "Indian Fake News Dataset (IFND), Kaggle: https://www.kaggle.com/datasets/sonalgarg174/ifnd-dataset"
+dataset_licence: "No explicit licence on Kaggle (listed as Unknown); the dataset page permits research use only"
+target_venue: ""
+revision: 1
