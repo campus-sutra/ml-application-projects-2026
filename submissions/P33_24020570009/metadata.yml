@@ -1,0 +1,10 @@
+problem_number: P33
+university_roll_no: "24020570009"
+name: "Arathi Sanjeev"
+paper_title: "Spatial Clustering of EV Charging Stations to Identify Coverage Gaps in India"
+article_type: "Short Communication"
+code_repository: "https://github.com/Arathi-sanjeev06/EV_Charging_Clustering"
+dataset_source: "Electric Vehicle Charging Stations in India (Kaggle, saketpradhan): https://www.kaggle.com/datasets/saketpradhan/electric-vehicle-charging-stations-in-india"
+dataset_licence: "CC0 1.0 Public Domain"
+target_venue: "Current Science (Research Communication)"
+revision: 1
