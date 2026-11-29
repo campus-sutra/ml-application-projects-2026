@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\caption{Five-fold cross-validation on the training portion of the deduplicated random split (S1). Hyper-parameters are selected by grid search on the same folds; F1 is reported as mean $\pm$ standard deviation over folds.}
+\label{tab:cv}
+\small
+\begin{tabular}{llcccc}
+\toprule
+Model & Selected setting & Acc. & Prec. & Rec. & F1 (fake) \\
+\midrule
+Majority baseline & -- & 67.29 & 0.00 & 0.00 & 0.000 $\pm$ 0.000 \\
+Naive Bayes & alpha=1.0 & 94.23 & 94.15 & 87.83 & 0.909 $\pm$ 0.005 \\
+Logistic regression & C=10.0 & 95.40 & 96.68 & 89.00 & 0.927 $\pm$ 0.002 \\
+Linear SVM & C=1.0 & 95.45 & 96.83 & 89.01 & 0.928 $\pm$ 0.002 \\
+k-NN & n\_neighbors=5 & 89.54 & 94.55 & 72.18 & 0.819 $\pm$ 0.009 \\
+\bottomrule
+\end{tabular}
+\end{table}

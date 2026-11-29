@@ -1,0 +1,547 @@
+% Revised article - Springer LNCS layout (course template: templates/latex/main.tex)
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{../figures/}{figures/}}
+
+\begin{document}
+
+\title{Detecting Fake News in Indian Online Media:\\
+A Leakage-Aware Comparison of Classical Text Classifiers}
+\titlerunning{Leakage-Aware Fake News Detection on IFND}
+
+\author{Hrishit Dey\inst{1}}
+\authorrunning{H. Dey}
+\institute{Department of Computer Science, Ramanujan College, University of Delhi,
+New Delhi, India\\
+\email{hrishit.24570027@ramanujan.du.ac.in}}
+
+\maketitle
+
+\begin{abstract}
+Fake news detection is usually reported as a single accuracy figure obtained
+from a random train--test split. This study asks how much of that figure
+survives once duplicate statements, source identity and fact-checking
+vocabulary are removed from the evaluation. Using the Indian Fake News Dataset
+(56{,}714 statements), we compare a majority-class baseline, Multinomial Naive
+Bayes, logistic regression, a linear support vector machine and $k$-nearest
+neighbours under three protocols: the original random split, a deduplicated
+random split, and a source-disjoint split in which no outlet appears in both
+training and test data. All models use TF-IDF features and chi-square
+selection fitted inside every fold, with five-fold cross-validation, tuned
+hyper-parameters and bootstrap intervals. The original split is contaminated:
+22.8\% of its test statements also occur in training, and several outlets
+contribute statements of only one label. Under the deduplicated split
+the linear SVM reaches a cross-validated F1 of 0.928 for the fake class, while under
+the source-disjoint split F1 falls to 0.893, and removing fact-checking
+vocabulary from the deduplicated split gives 0.862. A temporal split is not
+identifiable because 99.1\% of fake statements carry an
+unparseable date, against 0.03\% of genuine ones. Classical
+classifiers detect the style of fact-checking sources more reliably than they
+detect falsehood, so benchmark accuracy should not be read as deployment
+readiness.
+\keywords{fake news detection \and Indian Fake News Dataset \and data leakage
+\and TF-IDF \and naive Bayes \and linear SVM \and cross-validation \and SDG~16}
+\end{abstract}
+
+\section{Introduction}
+
+Online misinformation is a recurring source of social unrest, public-health
+risk and declining trust in Indian media. The growth of social platforms has
+made it difficult for readers to separate a genuine report from a fabricated
+claim, and manual fact-checking cannot keep pace with the volume of statements
+published every day. Automated detection is therefore a socially relevant
+machine-learning problem, linked to Sustainable Development Goal~16 (Peace,
+Justice and Strong Institutions) and Goal~4 (Quality Education)
+\cite{un2015}.
+
+Most published comparisons report accuracy on a single random split. Two
+properties of fact-checking corpora can make that figure optimistic. First,
+statements are often duplicated: the same claim is archived several times, so
+near-identical text appears on both sides of the split. Second, labels are
+correlated with the publishing outlet, because fact-checking sites contribute
+the fake examples and news outlets contribute the genuine ones. A classifier
+can then score well by recognising source style rather than by judging
+truthfulness. Both mechanisms are documented forms of leakage
+\cite{kaufman2012,kapoor2023}.
+
+This paper quantifies both effects on the Indian Fake News Dataset (IFND)
+\cite{sharma2023}. We keep the four classifiers of the original study, add a
+majority-class baseline, and evaluate them under three protocols: the original
+random split (S0), a deduplicated random split (S1), and a source-disjoint
+split (S2) in which whole outlets are held out. We also remove fact-checking
+vocabulary and re-run the pipeline.
+
+The contributions are: (i) an audit of duplicates, label conflicts, source
+composition and date coverage in IFND; (ii) a leakage-free pipeline in which
+TF-IDF and chi-square selection are fitted inside each cross-validation fold;
+(iii) a comparison of five classifiers under three evaluation protocols with
+tuned hyper-parameters and bootstrap intervals; and (iv) a shortcut-token
+ablation that separates stylistic cues from content cues. The results show
+that the headline accuracy of the original split is not reproduced once
+duplicates and sources are controlled.
+
+\section{Related Work}
+
+Fake-news detection has been surveyed from the perspectives of content,
+propagation and source credibility \cite{zhou2020,shu2017}. Benchmarks include
+LIAR, which pairs short political statements with six truth labels
+\cite{wang2017}, and FEVER, which requires evidence retrieval before
+verification \cite{thorne2018}. Stylometric work shows that hyperpartisan and
+fabricated articles differ systematically in style, which is precisely why
+style-based classifiers can succeed without assessing truth
+\cite{potthast2018}.
+
+For Indian media, Sharma and Garg released IFND and reported machine-learning
+and deep-learning baselines on it \cite{sharma2023}. Kumar and Singh compared
+naive Bayes, logistic regression and an LSTM on Hindi news, with the LSTM
+performing best \cite{kumar2022}. A recent IEEE INDICON study compared TF-IDF,
+BERT and Gemma representations for fake-news classification
+\cite{kumar2024}. These studies establish that classical representations
+remain competitive, but they evaluate on random splits.
+
+A separate literature documents how such splits inflate results. Kaufman et
+al.\ formalised leakage in data mining \cite{kaufman2012}, and Kapoor and
+Narayanan showed that leakage is widespread in machine-learning-based science
+and often reverses published conclusions \cite{kapoor2023}. On the
+misinformation side, false claims spread faster and further than true ones
+\cite{vosoughi2018}, exposure is concentrated in a small part of the
+population \cite{grinberg2019,lazer2018}, online interaction reinforces
+homogeneous exposure \cite{cinelli2021}, and source cues strongly affect
+judgements \cite{pennycook2019,allcott2017}. We connect these two strands by
+measuring how much of IFND's benchmark accuracy depends on duplicates and
+source identity.
+
+\section{Data and Preprocessing}
+
+\subsection{Source and variables}
+
+IFND is distributed on Kaggle and compiles statements from Indian
+fact-checking sites and news outlets for 2013--2021 \cite{sharma2023}. The file
+has 56{,}714 rows and seven columns (Table~\ref{tab:variables}). Only
+\emph{Statement} and \emph{Label} are used as model inputs; \emph{Web},
+\emph{Category} and \emph{Date} are retained for auditing and for constructing
+splits. The labels are already upper-case \texttt{TRUE} and \texttt{FAKE}, with
+37{,}800 genuine and 18{,}914 fake statements; no row is lost to the label
+filter, and no statement is missing.
+
+\input{tables/tab_variables.tex}
+
+\subsection{Cleaning}
+
+Four cleaning steps are applied. (i) \emph{Encoding.} The CSV is Latin-1 but
+contains UTF-8 fragments, so some rows arrive as \texttt{â€™}; each statement is
+re-encoded from Latin-1 to UTF-8 where that succeeds, which removes corrupted
+tokens from the vocabulary. This repair is not cosmetic: mojibake occurs in
+8.22\% of fake statements but only 0.21\% of genuine ones, so the corrupted
+bytes are themselves a label cue. (ii) \emph{Source names.} \texttt{THESTATEMAN} and
+\texttt{THESTATESMAN} denote the same outlet and are merged, as are
+\texttt{THELOGICALINDIA} and \texttt{THELOGICALINDIAN}. (iii) \emph{Categories.}
+The misspelling \texttt{MISLEADIND} (18 rows) is merged into
+\texttt{MISLEADING}. (iv) \emph{Labels} are stripped and upper-cased before
+encoding genuine as 0 and fake as 1.
+
+\subsection{Duplicates and label conflicts}
+
+Statements are compared on a normalised key (lower case, punctuation and
+whitespace removed). Of 56{,}714 rows, 374 are exact duplicates and
+8,283 repeat an earlier normalised statement. In 535
+duplicate groups the same statement carries both labels; these groups are
+dropped rather than resolved arbitrarily. Removing duplicates and conflicting
+groups leaves 47,896 statements. In the original random split,
+22.8\% of the test statements also occur in the training set, so part
+of the reported accuracy could reflect memorisation rather than generalisation.
+
+\subsection{Source and label confounding}
+
+Table~\ref{tab:sources} and Fig.~\ref{fig:sources} show the label composition
+of the largest outlets. \texttt{AUGMENT} contributes 8{,}711 statements, all
+fake; \texttt{TRIBUNEINDIA} contributes 11{,}591 statements, all genuine;
+\texttt{THEPRINT} contributes 5{,}476 statements of which 4\% are fake. The
+corpus therefore mixes a fact-checking archive with a news archive, and a
+classifier that learns outlet-specific vocabulary can separate the classes
+without learning anything about truth.
+
+\input{tables/tab_sources.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.72\textwidth]{fig2_source_label.png}
+\caption{Label composition of the largest sources after cleaning. Several
+outlets contribute statements of a single label.}
+\label{fig:sources}
+\end{figure}
+
+\subsection{Date coverage}
+
+The \emph{Date} column mixes at least four formats (\texttt{Oct-20},
+\texttt{12-Aug}, \texttt{20/2020}, \texttt{1-2020}); only month-and-year entries
+can be placed on a timeline. Parsing succeeds for 67.6\% of all
+statements but for 0.9\% of fake statements against
+99.97\% of genuine ones, because fact-check rows use the
+day-and-month format that omits the year. Date is therefore confounded with the
+label, and a temporal split cannot be constructed without introducing label
+information. We report this as a negative result and do not use a temporal
+protocol.
+
+\subsection{Statement length}
+
+Statements are short: a median of 12 words (interquartile range
+10--14) and a maximum of 54. Fake statements are
+slightly longer on average (Fig.~\ref{fig:lengths}), consistent with
+fact-check explanations, and 126 statements have fewer than five words.
+Length is not used as a feature.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig4_lengths.png}
+\caption{Statement length by class. Fake statements are longer on average,
+reflecting fact-check phrasing.}
+\label{fig:lengths}
+\end{figure}
+
+\section{Methodology}
+
+Fig.~\ref{fig:workflow} summarises the workflow. Each statement is represented
+by term frequency--inverse document frequency (TF-IDF),
+\begin{equation}
+\mathrm{tfidf}(t,d) = \mathrm{tf}(t,d)\cdot
+\log\frac{1+N}{1+\mathrm{df}(t)} + 1 ,
+\label{eq:tfidf}
+\end{equation}
+where $\mathrm{tf}(t,d)$ is the count of term $t$ in document $d$, $N$ is the
+number of training documents and $\mathrm{df}(t)$ is the number of documents
+containing $t$. English stop words are removed and the vocabulary is capped at
+5{,}000 terms. Chi-square selection then keeps the 2{,}000 terms with the
+largest
+\begin{equation}
+\chi^2(t,c) = \sum_{e\in\{0,1\}}\frac{(O_{t,e}-E_{t,e})^2}{E_{t,e}},
+\label{eq:chi2}
+\end{equation}
+where $O_{t,e}$ is the observed count of term $t$ in class $e$ and $E_{t,e}$
+its expected count under independence.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.56\textwidth]{fig1_workflow.png}
+\caption{End-to-end workflow. Vectorisation and feature selection are fitted
+inside every fold.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Classifiers}
+
+\emph{Multinomial naive Bayes} estimates
+$P(c\mid d)\propto P(c)\prod_{t}P(t\mid c)^{n_{t,d}}$ with Laplace smoothing,
+where $n_{t,d}$ is the count of $t$ in $d$. \emph{Logistic regression} models
+$P(y=1\mid x)=\sigma(w^\top x+b)$ with $\sigma(z)=1/(1+e^{-z})$. The
+\emph{linear SVM} minimises $\tfrac12\|w\|^2 + C\sum_i\max(0,1-y_i(w^\top x_i+b))^2$,
+and \emph{$k$-nearest neighbours} assigns the majority label among the $k=5$
+nearest training statements under Euclidean distance. A majority-class
+\emph{baseline} predicts the most frequent training label.
+
+\subsection{Metrics and protocols}
+
+Accuracy, precision, recall and F1 are computed with the fake class as
+positive: $\mathrm{precision}=TP/(TP+FP)$, $\mathrm{recall}=TP/(TP+FN)$,
+$F_1=2PR/(P+R)$. Recall matters most operationally, because a missed fake
+statement is the error that reaches the reader. Three protocols are compared.
+\textbf{S0} follows the original design---raw rows, a random 80:20 split and
+default hyper-parameters---with the encoding repair applied. \textbf{S1} removes
+duplicates and label conflicts,
+splits 80:20 with stratification, tunes each model by grid search on the
+training portion and evaluates once on the test portion. \textbf{S2} keeps all
+deduplicated rows but assigns whole sources to folds (stratified group
+$k$-fold), so no outlet is seen in training and tested on.
+
+\section{Experimental Setup}
+
+Experiments were run in Python 3.12.1 with scikit-learn 1.9.0
+\cite{pedregosa2011}, pandas 2.3.2 and NumPy 2.1.2 on two CPU cores. The split,
+the folds and the bootstrap use seed 42. Grids are
+$\alpha\in\{0.1,0.3,1.0\}$ for naive Bayes, $C\in\{0.1,1,10\}$ for logistic
+regression and the linear SVM, and $k=5$ for $k$-nearest neighbours; $k$-NN is
+excluded from S2 and from the ablation because its prediction cost is
+prohibitive on this hardware. Model selection uses mean F1 over five folds; the
+test set is evaluated once, after selection. Uncertainty is reported as the
+standard deviation across folds and as a percentile bootstrap interval
+\cite{efron1979} with 2{,}000 resamples. The full run takes about 20 minutes and
+is reproduced by \texttt{python -m src.run\_experiments}.
+
+\section{Results}
+
+\subsection{Cross-validation and test performance}
+
+Table~\ref{tab:cv} reports five-fold cross-validation on the S1 training
+portion and Table~\ref{tab:test} the single test evaluation.
+Linear SVM, selected by cross-validation, has a test F1 of 0.933 and accuracy of
+95.75\%, with logistic regression 0.001 F1 points behind; the bootstrap 95\%
+interval for its F1 is [0.926, 0.939]. The majority-class baseline reaches
+67.3\% accuracy but an F1 of zero, because it never predicts the fake
+class. Among the learned models the two linear classifiers are within
+0.1 F1 points of each other on cross-validation, and both are
+clearly ahead of naive Bayes and $k$-NN (Fig.~\ref{fig:cv}).
+
+\input{tables/tab_cv.tex}
+\input{tables/tab_test.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\textwidth]{fig5_cv_comparison.png}
+\caption{Five-fold cross-validation on S1 (mean, error bars: one standard
+deviation).}
+\label{fig:cv}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.8\textwidth]{fig7_confusion.png}
+\caption{Confusion matrices on the S1 test set.}
+\label{fig:confusion}
+\end{figure}
+
+\subsection{What the protocols change}
+
+Table~\ref{tab:protocols} and Fig.~\ref{fig:protocols} compare the three
+protocols. S0 follows the original design---raw rows, a random 80:20 split and
+default hyper-parameters---but applies the encoding repair, and gives
+0.917 for the linear SVM against 0.9481 in the original study. The gap
+is further evidence of leakage: corrupted bytes are a label cue, and repairing
+them removes a shortcut rather than signal. S1, which also removes duplicates
+and tunes on the training folds, gives 0.928. Deduplication does not
+lower the score here, because tuning offsets the removal of duplicated rows;
+the contamination is real (22.8\% overlap) but its net effect on F1 is small on
+this corpus. Holding out whole sources, by contrast, lowers F1 to
+0.893. The drop from S1 to S2 is
+3.5 F1 points, and it is larger for naive Bayes (0.909 to
+0.842) than for the linear models. Source-disjoint performance is
+therefore not an artefact of a single unlucky split: it is the expected result
+of asking the model to generalise to an outlet it has never seen.
+
+\input{tables/tab_protocols.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.68\textwidth]{fig6_protocols.png}
+\caption{F1 under the three protocols (cross-validation mean).}
+\label{fig:protocols}
+\end{figure}
+
+\subsection{Shortcut tokens}
+
+Table~\ref{tab:ablation} removes the fact-checking vocabulary that dominates
+the chi-square ranking (Fig.~\ref{fig:terms}): \emph{fact} and \emph{check} are
+the two highest-scoring terms, followed by \emph{video}, \emph{viral},
+\emph{did}, \emph{fake}, \emph{shared} and \emph{picture}. Removing the minimal
+list costs the linear SVM 6.5 F1 points, and removing media
+boilerplate as well lowers it by 10.8 in total. The models are
+therefore relying on fact-checking style, not only on the truth value of the
+claim.
+
+\input{tables/tab_ablation.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig3_top_terms.png}
+\caption{Terms most associated with each class (mean TF-IDF difference).}
+\label{fig:terms}
+\end{figure}
+
+\subsection{Error analysis}
+
+Table~\ref{tab:errors} and Fig.~\ref{fig:errors} break the S1 test errors down
+by category. The highest error rate occurs for Politics statements
+(7.9\%), and fake recall is lowest there too (80.5\%); violence and misleading
+statements are easier. The missed fake statements are mostly ordinary
+political or government claims from the fact-checking archive whose wording
+resembles genuine reporting, so a bag-of-words model has no cue to contradict
+them. Examples are listed in the repository
+(\texttt{results/misclassified\_fake\_examples.csv}).
+
+\input{tables/tab_errors.tex}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.6\textwidth]{fig8_errors.png}
+\caption{Error rate by category on the S1 test set.}
+\label{fig:errors}
+\end{figure}
+
+\section{Discussion}
+
+\paragraph{What worked.} The pipeline is leakage-free: the vectoriser and the
+chi-square selector are fitted inside every fold, so test vocabulary never
+influences training. Tuning and cross-validation give a stable ranking: the two
+linear models perform almost identically, with the linear SVM best on
+cross-validation, and the original study also found a linear SVM strongest on
+its test split \cite{sharma2023}. The baseline makes the class imbalance
+explicit: 67.3\% accuracy is available without learning anything.
+
+\paragraph{What the numbers mean.} The benchmark figure is not a measure of
+truthfulness. Three mechanisms can inflate it: duplicate statements, which put
+22.8\% of the test set in the training set; source identity, which lets the
+model recognise an outlet's vocabulary; and corrupted encoding, which affects
+8.22\% of fake statements against 0.21\% of genuine ones. On IFND the duplicate
+overlap does not produce a measurable F1 gain once the model is tuned, but the
+encoding artefact and source identity do. Moving from the
+original-style split (S0) to the source-disjoint split (S2) costs
+2.4 F1 points for the linear SVM, and removing fact-checking
+vocabulary from S1 costs a further 6.5. What remains is a real but
+modest signal: the wording of a claim carries some information about whether it
+was fabricated.
+
+\paragraph{Prediction moment.} The intended user is a fact-checker at a news
+desk who receives a forwarded statement and must decide whether it deserves
+verification. The model sees the statement text only; it has no image, no
+source metadata and no external evidence, and it returns a score rather than a
+verdict. A reasonable operational target is fake-class recall of at least 0.85
+at precision of at least 0.90. The linear SVM meets both targets on the
+deduplicated and source-disjoint splits (recall 0.890 and 0.883, precision
+above 0.90). Once fact-checking vocabulary is removed, however, recall falls to
+0.810, below the target, so the apparent suitability depends on
+shortcut cues. The system is therefore suitable for triage, not as a
+standalone filter.
+
+\paragraph{Limitations.} The study is limited to statements: images, source
+metadata and external evidence are ignored, and only the TRUE and FAKE labels
+are used. TF-IDF cannot represent negation, sarcasm or temporal context, which
+is exactly where the misclassified examples fail. The source-disjoint protocol
+is a proxy for deployment, not a substitute for testing on future news, and
+the corpus ends in 2021. Finally, the date column is unusable for a temporal
+split, so drift over time could not be measured.
+
+\paragraph{Ethics and SDG impact.} Misclassification has two costs: a genuine
+statement flagged as fake damages credibility, and a fake statement passed as
+genuine spreads misinformation. Because the labels are correlated with the
+source, a deployed model could systematically distrust a particular outlet.
+Predictions should therefore be shown with their uncertainty, verified against
+reliable sources, and reviewed by a human. The work supports SDG~16 by
+providing a more honest measurement of automated detection, and SDG~4 by
+showing students and practitioners how leakage changes reported performance
+\cite{un2015}.
+
+\section{Conclusion}
+
+Using IFND and a TF-IDF pipeline with chi-square selection, we compared a
+majority baseline, naive Bayes, logistic regression, a linear SVM and $k$-NN
+under three protocols. The linear SVM is the best classical model, with an F1
+of 0.928 on the deduplicated split, but performance falls to
+0.893 when sources are held out and to 0.862 when
+fact-checking vocabulary is removed. The gap between the original benchmark
+and this evaluation comes mainly from encoding artefacts and source or
+shortcut cues rather than from classifier choice; duplicate contamination is
+present but does not by itself inflate F1. Future work should add source and
+image features, evaluate on statements published after 2021, and test whether
+style-invariant representations such as sentence embeddings reduce the
+remaining shortcut effect.
+
+\begin{credits}
+\subsubsection{\discintname}
+The author has no competing interests to declare.
+
+\subsubsection{Data and code availability.}
+IFND is available from Kaggle (\url{https://www.kaggle.com/datasets/sonalgarg174/ifnd-dataset})
+under its own research-use terms and is not redistributed here. Code, figures
+and result files are at
+\url{https://github.com/hrishitdeycs/ML_Project_Detecting_fake_news_in_Indian_online_media_with_Naive_Bayes}.
+
+\subsubsection{Use of AI tools.}
+ChatGPT (OpenAI) and OpenCode were used to refactor the experiment code and to
+draft and edit the manuscript. All numbers were produced by the published code
+and checked by the author, who takes responsibility for the content.
+\end{credits}
+
+\begin{thebibliography}{30}
+
+\bibitem{sharma2023} D.~K. Sharma and S.~Garg, ``IFND: a benchmark dataset for
+fake news detection,'' \emph{Complex \& Intelligent Systems}, vol.~9, no.~3,
+pp.~2843--2863, 2023. doi:~10.1007/s40747-021-00552-1.
+
+\bibitem{zhou2020} X.~Zhou and R.~Zafarani, ``A survey of fake news:
+fundamental theories, detection methods, and opportunities,'' \emph{ACM
+Computing Surveys}, vol.~53, no.~5, pp.~1--40, 2020. doi:~10.1145/3395046.
+
+\bibitem{shu2017} K.~Shu, A.~Sliva, S.~Wang, J.~Tang and H.~Liu, ``Fake news
+detection on social media: a data mining perspective,'' \emph{ACM SIGKDD
+Explorations Newsletter}, vol.~19, no.~1, pp.~22--36, 2017.
+doi:~10.1145/3137597.3137600.
+
+\bibitem{wang2017} W.~Y. Wang, ``"Liar, liar pants on fire": a new benchmark
+dataset for fake news detection,'' in \emph{Proc. 55th Annual Meeting of the
+ACL}, vol.~2, 2017, pp.~422--426. doi:~10.18653/v1/P17-2067.
+
+\bibitem{thorne2018} J.~Thorne, A.~Vlachos, C.~Christodoulopoulos and
+A.~Mittal, ``FEVER: a large-scale dataset for fact extraction and
+verification,'' in \emph{Proc. NAACL-HLT}, 2018, pp.~809--819.
+doi:~10.18653/v1/N18-1074.
+
+\bibitem{potthast2018} M.~Potthast, J.~Kiesel, K.~Reinartz, J.~Bevendorff and
+B.~Stein, ``A stylometric inquiry into hyperpartisan and fake news,'' in
+\emph{Proc. 56th Annual Meeting of the ACL}, 2018, pp.~231--240.
+doi:~10.18653/v1/P18-1022.
+
+\bibitem{kumar2022} S.~Kumar and T.~D. Singh, ``Fake news detection on Hindi
+news dataset,'' \emph{Global Transitions Proceedings}, vol.~3, no.~1,
+pp.~289--297, 2022. doi:~10.1016/j.gltp.2022.03.014.
+
+\bibitem{kumar2024} G.~Kumar and C.~Dhiman, ``A comparative study of TF-IDF,
+BERT and Gemma representations for fake news detection,'' in \emph{2024 IEEE
+21st India Council International Conference (INDICON)}, 2024, pp.~1--6.
+doi:~10.1109/INDICON63790.2024.10958426.
+
+\bibitem{vosoughi2018} S.~Vosoughi, D.~Roy and S.~Aral, ``The spread of true
+and false news online,'' \emph{Science}, vol.~359, no.~6380, pp.~1146--1151,
+2018. doi:~10.1126/science.aap9559.
+
+\bibitem{lazer2018} D.~M.~J. Lazer \emph{et al.}, ``The science of fake news,''
+\emph{Science}, vol.~359, no.~6380, pp.~1094--1096, 2018.
+doi:~10.1126/science.aao2998.
+
+\bibitem{allcott2017} H.~Allcott and M.~Gentzkow, ``Social media and fake news
+in the 2016 election,'' \emph{Journal of Economic Perspectives}, vol.~31,
+no.~2, pp.~211--236, 2017. doi:~10.1257/jep.31.2.211.
+
+\bibitem{pennycook2019} G.~Pennycook and D.~G. Rand, ``Fighting misinformation
+on social media using crowdsourced judgments of news source quality,''
+\emph{PNAS}, vol.~116, no.~7, pp.~2521--2526, 2019.
+doi:~10.1073/pnas.1806781116.
+
+\bibitem{grinberg2019} N.~Grinberg, K.~Joseph, L.~Friedland, B.~Swire-Thompson
+and D.~Lazer, ``Fake news on Twitter during the 2016 U.S. presidential
+election,'' \emph{Science}, vol.~363, no.~6425, pp.~374--378, 2019.
+doi:~10.1126/science.aau2706.
+
+\bibitem{cinelli2021} M.~Cinelli, G.~De~Francisci~Morales, A.~Galeazzi,
+W.~Quattrociocchi and M.~Starnini, ``The echo chamber effect on social
+media,'' \emph{PNAS}, vol.~118, no.~9, 2021. doi:~10.1073/pnas.2023301118.
+
+\bibitem{kaufman2012} S.~Kaufman, S.~Rosset, C.~Perlich and O.~Stitelman,
+``Leakage in data mining: formulation, detection, and avoidance,'' \emph{ACM
+Transactions on Knowledge Discovery from Data}, vol.~6, no.~4, pp.~1--21,
+2012. doi:~10.1145/2382577.2382579.
+
+\bibitem{kapoor2023} S.~Kapoor and A.~Narayanan, ``Leakage and the
+reproducibility crisis in machine-learning-based science,'' \emph{Patterns},
+vol.~4, no.~9, art.~100804, 2023. doi:~10.1016/j.patter.2023.100804.
+
+\bibitem{efron1979} B.~Efron, ``Bootstrap methods: another look at the
+jackknife,'' \emph{The Annals of Statistics}, vol.~7, no.~1, pp.~1--26, 1979.
+doi:~10.1214/aos/1176344552.
+
+\bibitem{pedregosa2011} F.~Pedregosa \emph{et al.}, ``Scikit-learn: machine
+learning in Python,'' \emph{Journal of Machine Learning Research}, vol.~12,
+pp.~2825--2830, 2011.
+
+\bibitem{un2015} United Nations, ``Transforming our world: the 2030 Agenda for
+Sustainable Development,'' A/RES/70/1, 2015.
+\url{https://sdgs.un.org/2030agenda}.
+
+\end{thebibliography}
+
+\end{document}
